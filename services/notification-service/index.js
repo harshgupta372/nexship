@@ -2,6 +2,7 @@ require('dotenv').config();
 const express = require('express');
 const mongoose = require('mongoose');
 const { startConsumer } = require('./src/kafka/consumer');
+const { connectProducer } = require('./src/kafka/producer');
 const { register } = require('./src/metrics');
 
 const app = express();
@@ -39,6 +40,7 @@ const start = async () => {
     await mongoose.connect(process.env.MONGO_URI);
     console.log('[notification-service] Connected to MongoDB');
 
+    await connectProducer();
     await startConsumer();
 
     app.listen(PORT, () =>

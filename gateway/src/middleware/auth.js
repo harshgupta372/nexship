@@ -32,6 +32,7 @@ const authenticate = (req, res, next) => {
     // Pass identity to downstream services via trusted internal headers
     req.headers['x-user-id'] = String(decoded.userId);
     req.headers['x-user-role'] = decoded.role;
+    req.headers['x-user-email'] = decoded.email || '';
     next();
   } catch {
     return res.status(401).json({ message: 'Invalid or expired access token' });

@@ -5,6 +5,7 @@ import StatusBadge from '../../components/StatusBadge';
 
 const AdminDashboard = () => {
   const [orders, setOrders] = useState([]);
+  const [agents, setAgents] = useState([]);
   const [loading, setLoading] = useState(true);
   const [assigning, setAssigning] = useState(null);
   const [agentInputs, setAgentInputs] = useState({});
@@ -16,7 +17,12 @@ const AdminDashboard = () => {
       .finally(() => setLoading(false));
   };
 
-  useEffect(() => { fetchOrders(); }, []);
+  useEffect(() => {
+    fetchOrders();
+    api.get('/auth/users?role=AGENT')
+      .then(({ data }) => setAgents(data.users))
+      .catch(console.error);
+  }, []);
 
   const assignAgent = async (orderId) => {
     const agentId = agentInputs[orderId]?.trim();
@@ -98,18 +104,39 @@ const AdminDashboard = () => {
                       Customer: {order.customerId} · {order.packageDetails.weight} kg
                     </p>
                     <div style={{ display: 'flex', gap: '8px' }}>
-                      <input
-                        placeholder="Agent ID"
-                        value={agentInputs[order._id] || ''}
-                        onChange={e => setAgentInputs({ ...agentInputs, [order._id]: e.target.value })}
-                        style={{
-                          backgroundColor: '#2a2a2a', border: '1px solid #3a3a3a', borderRadius: '6px',
-                          padding: '8px 12px', fontSize: '13px', color: '#e8eaed', outline: 'none',
-                          fontFamily: 'monospace', width: '220px',
-                        }}
-                        onFocus={e => e.target.style.borderColor = '#1a73e8'}
-                        onBlur={e => e.target.style.borderColor = '#3a3a3a'}
-                      />
+                      {agents.length > 0 ? (
+                        <select
+                          value={agentInputs[order._id] || ''}
+                          onChange={e => setAgentInputs({ ...agentInputs, [order._id]: e.target.value })}
+                          style={{
+                            backgroundColor: '#2a2a2a', border: '1px solid #3a3a3a', borderRadius: '6px',
+                            padding: '8px 12px', fontSize: '13px', color: '#e8eaed', outline: 'none',
+                            fontFamily: 'inherit', width: '220px', cursor: 'pointer',
+                          }}
+                          onFocus={e => e.target.style.borderColor = '#1a73e8'}
+                          onBlur={e => e.target.style.borderColor = '#3a3a3a'}
+                        >
+                          <option value="">Select agent…</option>
+                          {agents.map(agent => (
+                            <option key={agent._id} value={agent._id}>
+                              {agent.name} ({agent.email})
+                            </option>
+                          ))}
+                        </select>
+                      ) : (
+                        <input
+                          placeholder="Agent ID"
+                          value={agentInputs[order._id] || ''}
+                          onChange={e => setAgentInputs({ ...agentInputs, [order._id]: e.target.value })}
+                          style={{
+                            backgroundColor: '#2a2a2a', border: '1px solid #3a3a3a', borderRadius: '6px',
+                            padding: '8px 12px', fontSize: '13px', color: '#e8eaed', outline: 'none',
+                            fontFamily: 'monospace', width: '220px',
+                          }}
+                          onFocus={e => e.target.style.borderColor = '#1a73e8'}
+                          onBlur={e => e.target.style.borderColor = '#3a3a3a'}
+                        />
+                      )}
                       <button
                         disabled={assigning === order._id}
                         onClick={() => assignAgent(order._id)}

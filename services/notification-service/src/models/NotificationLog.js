@@ -3,10 +3,10 @@ const mongoose = require('mongoose');
 // Keeps a record of every email sent — useful for debugging and audit
 const notificationLogSchema = new mongoose.Schema(
   {
-    orderId:    { type: String, required: true, index: true },
+    orderId:    { type: String, default: null, index: true },
     customerId: { type: String, required: true },
-    event:      { type: String, required: true }, // e.g. 'order.created'
-    status:     { type: String, required: true }, // order status that triggered this
+    event:      { type: String, required: true },
+    status:     { type: String, default: null },
     recipient:  { type: String, required: true }, // email address
     subject:    { type: String, required: true },
     sentAt:     { type: Date, default: Date.now },

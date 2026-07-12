@@ -46,6 +46,7 @@ router.post(
 
     const userId = req.headers['x-user-id'];
     const userRole = req.headers['x-user-role'];
+    const userEmail = req.headers['x-user-email'] || null;
     const requestId = req.headers['x-request-id'];
 
     // Only customers can place orders
@@ -56,7 +57,7 @@ router.post(
     try {
       const order = await Order.create({
         customerId: userId,
-        customerEmail: req.body.customerEmail || null,
+        customerEmail: userEmail,
         origin: req.body.origin,
         destination: req.body.destination,
         packageDetails: req.body.packageDetails,
@@ -66,7 +67,7 @@ router.post(
       await publishEvent('order.created', {
         orderId: order._id,
         customerId: order.customerId,
-        customerEmail: req.body.customerEmail || null,
+        customerEmail: userEmail,
         status: 'CREATED',
         origin: order.origin,
         destination: order.destination,

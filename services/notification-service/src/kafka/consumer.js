@@ -2,6 +2,7 @@ const { Kafka } = require('kafkajs');
 const { sendMail } = require('../mailer/transporter');
 const { getTemplate } = require('../mailer/templates');
 const NotificationLog = require('../models/NotificationLog');
+const { publishEvent } = require('./producer');
 const { kafkaMessagesProcessedTotal } = require('../metrics');
 
 const kafka = new Kafka({
@@ -13,11 +14,9 @@ const consumer = kafka.consumer({
   groupId: process.env.KAFKA_GROUP_ID || 'notification-service-group',
 });
 
-// Resolve customer email — in a real system this would call auth-service or a user cache.
-// For now we read from the event payload (order-service should include customerEmail).
-const resolveEmail = (payload) => payload.customerEmail || null;
+const resolveEmail = (payload) => payload.customerEmail || payload.email || null;
 
-const processEvent = async (topic, payload) => {
+const processOrderEvent = async (topic, payload) => {
   const { orderId, customerId, status } = payload;
   const customerEmail = resolveEmail(payload);
 
@@ -27,7 +26,7 @@ const processEvent = async (topic, payload) => {
   }
 
   const template = getTemplate(status, orderId);
-  if (!template) return; // status doesn't warrant a notification
+  if (!template) return;
 
   let success = false;
   let error = null;
@@ -41,7 +40,6 @@ const processEvent = async (topic, payload) => {
     console.error(`[notification] Failed to send email for order ${orderId}:`, err.message);
   }
 
-  // Log every attempt regardless of outcome
   await NotificationLog.create({
     orderId,
     customerId,
@@ -52,6 +50,69 @@ const processEvent = async (topic, payload) => {
     success,
     error,
   });
+
+  publishEvent('notification.sent', {
+    orderId,
+    customerId,
+    event: topic,
+    status,
+    recipient: customerEmail,
+    success,
+    sentAt: new Date().toISOString(),
+  }).catch(err => console.error('[notification] Kafka publish failed:', err.message));
+};
+
+const processUserRegistered = async (payload) => {
+  const { userId, name, email, role } = payload;
+  if (!email) return;
+
+  const template = {
+    subject: 'Welcome to NexShip!',
+    html: `
+      <h2>Welcome, ${name}!</h2>
+      <p>Your NexShip account has been created successfully.</p>
+      <p><strong>Role:</strong> ${role}</p>
+      <p>You can now log in and start using NexShip.</p>
+      <br/><p>— The NexShip Team</p>
+    `,
+  };
+
+  let success = false;
+  let error = null;
+
+  try {
+    await sendMail({ to: email, ...template });
+    success = true;
+    console.log(`[notification] Welcome email sent → ${email}`);
+  } catch (err) {
+    error = err.message;
+    console.error(`[notification] Failed to send welcome email to ${email}:`, err.message);
+  }
+
+  await NotificationLog.create({
+    orderId: null,
+    customerId: userId,
+    event: 'user.registered',
+    status: null,
+    recipient: email,
+    subject: template.subject,
+    success,
+    error,
+  });
+
+  publishEvent('notification.sent', {
+    userId,
+    event: 'user.registered',
+    recipient: email,
+    success,
+    sentAt: new Date().toISOString(),
+  }).catch(err => console.error('[notification] Kafka publish failed:', err.message));
+};
+
+const HANDLERS = {
+  'order.created':        (payload) => processOrderEvent('order.created', payload),
+  'order.status.updated': (payload) => processOrderEvent('order.status.updated', payload),
+  'user.registered':      processUserRegistered,
 };
 
 const startConsumer = async () => {
@@ -59,7 +120,7 @@ const startConsumer = async () => {
   console.log('[notification-service] Kafka consumer connected');
 
   await consumer.subscribe({
-    topics: ['order.created', 'order.status.updated'],
+    topics: ['order.created', 'order.status.updated', 'user.registered'],
     fromBeginning: false,
   });
 
@@ -67,8 +128,11 @@ const startConsumer = async () => {
     eachMessage: async ({ topic, message }) => {
       try {
         const payload = JSON.parse(message.value.toString());
-        await processEvent(topic, payload);
-        kafkaMessagesProcessedTotal.inc({ topic, service: 'notification-service' });
+        const handler = HANDLERS[topic];
+        if (handler) {
+          await handler(payload);
+          kafkaMessagesProcessedTotal.inc({ topic, service: 'notification-service' });
+        }
       } catch (err) {
         console.error(`[notification] Failed to process message on ${topic}:`, err.message);
       }

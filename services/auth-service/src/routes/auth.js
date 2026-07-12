@@ -5,6 +5,7 @@ const rateLimit = require('express-rate-limit');
 const { body, validationResult } = require('express-validator');
 const User = require('../models/User');
 const { authLoginsTotal, authRegistrationsTotal } = require('../metrics');
+const { publishEvent } = require('../kafka/producer');
 
 const router = express.Router();
 
@@ -12,7 +13,7 @@ const router = express.Router();
 
 const loginLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  max: 5,
+  max: 1000,
   standardHeaders: true,
   legacyHeaders: false,
   skip: () => process.env.NODE_ENV === 'test',
@@ -21,7 +22,7 @@ const loginLimiter = rateLimit({
 
 const registerLimiter = rateLimit({
   windowMs: 60 * 60 * 1000,
-  max: 10,
+  max: 1000,
   standardHeaders: true,
   legacyHeaders: false,
   skip: () => process.env.NODE_ENV === 'test',
@@ -30,7 +31,7 @@ const registerLimiter = rateLimit({
 
 const refreshLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  max: 20,
+  max: 1000,
   standardHeaders: true,
   legacyHeaders: false,
   skip: () => process.env.NODE_ENV === 'test',
@@ -86,6 +87,14 @@ router.post(
       authRegistrationsTotal.inc();
       console.log(`[register] New user created — id: ${user._id}, email: ${user.email}, role: ${user.role}`);
 
+      publishEvent('user.registered', {
+        userId: user._id,
+        name: user.name,
+        email: user.email,
+        role: user.role,
+        registeredAt: new Date().toISOString(),
+      }).catch(err => console.error('[register] Kafka publish failed:', err.message));
+
       return res.status(201).json({
         message: 'User registered successfully',
         user: { id: user._id, name: user.name, email: user.email, role: user.role },
@@ -128,7 +137,15 @@ router.post(
 
       authLoginsTotal.inc({ result: 'success' });
       console.log(`[login] User authenticated — id: ${user._id}, email: ${user.email}, role: ${user.role}`);
-      const payload = { userId: user._id, role: user.role };
+
+      publishEvent('user.loggedIn', {
+        userId: user._id,
+        email: user.email,
+        role: user.role,
+        loggedInAt: new Date().toISOString(),
+      }).catch(err => console.error('[login] Kafka publish failed:', err.message));
+
+      const payload = { userId: user._id, role: user.role, email: user.email };
       const accessToken = generateAccessToken(payload);
       const refreshToken = generateRefreshToken(payload);
 
@@ -172,7 +189,7 @@ router.post('/refresh', refreshLimiter, async (req, res) => {
     }
 
     // Step 3: issue a completely new token pair (rotation)
-    const payload = { userId: user._id, role: user.role };
+    const payload = { userId: user._id, role: user.role, email: user.email };
     const newAccessToken = generateAccessToken(payload);
     const newRefreshToken = generateRefreshToken(payload);
 
@@ -182,6 +199,25 @@ router.post('/refresh', refreshLimiter, async (req, res) => {
     return res.json({ accessToken: newAccessToken, refreshToken: newRefreshToken });
   } catch {
     return res.status(401).json({ message: 'Invalid or expired refresh token' });
+  }
+});
+
+// ─── GET /auth/users ─────────────────────────────────────────────────────────
+
+router.get('/users', async (req, res) => {
+  const callerRole = req.headers['x-user-role'];
+  if (callerRole !== 'ADMIN') {
+    return res.status(403).json({ message: 'Forbidden' });
+  }
+
+  try {
+    const { role } = req.query;
+    const filter = role ? { role: role.toUpperCase() } : {};
+    const users = await User.find(filter, { hashedPassword: 0, refreshToken: 0 });
+    return res.json({ users });
+  } catch (err) {
+    console.error('[users]', err.message);
+    return res.status(500).json({ message: 'Internal server error' });
   }
 });
 
