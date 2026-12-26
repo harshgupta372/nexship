@@ -72,7 +72,7 @@ pipeline {
         sh """
           ssh -i ${SSH_KEY} -o StrictHostKeyChecking=no ubuntu@${DEPLOY_HOST} '
             cd ~/nexship &&
-            export IMAGE_TAG=${IMAGE_TAG} &&
+            export DOCKERHUB_USER=${DOCKERHUB_USER} IMAGE_TAG=${IMAGE_TAG} &&
             docker-compose pull &&
             docker-compose up -d --remove-orphans
           '

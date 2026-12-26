@@ -125,6 +125,14 @@ Protected routes require `Authorization: Bearer <accessToken>`.
 
 **Roles:** `CUSTOMER` · `AGENT` · `ADMIN`
 
+Public registration allows only `CUSTOMER` and `AGENT`. Create an admin with:
+
+```bash
+export ADMIN_EMAIL=you@example.com
+read -s ADMIN_PASSWORD && export ADMIN_PASSWORD
+docker compose exec -e ADMIN_EMAIL -e ADMIN_PASSWORD auth-service node scripts/create-admin.js
+```
+
 ### Orders
 
 | Method | Route | Auth | Description |

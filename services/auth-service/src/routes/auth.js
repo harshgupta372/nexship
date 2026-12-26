@@ -68,8 +68,8 @@ router.post(
       .withMessage('Password must be at least 6 characters'),
     body('role')
       .optional()
-      .isIn(['CUSTOMER', 'AGENT', 'ADMIN'])
-      .withMessage('Role must be CUSTOMER, AGENT, or ADMIN'),
+      .isIn(['CUSTOMER', 'AGENT'])
+      .withMessage('Role must be CUSTOMER or AGENT'),
   ],
   async (req, res) => {
     if (!handleValidation(req, res)) return;

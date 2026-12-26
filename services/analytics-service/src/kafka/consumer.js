@@ -1,6 +1,7 @@
 const { Kafka } = require('kafkajs');
 const OrderEvent = require('../models/OrderEvent');
 const { kafkaMessagesProcessedTotal } = require('../metrics');
+const { withRetry } = require('./withRetry');
 
 const kafka = new Kafka({
   clientId: 'analytics-service',
@@ -81,17 +82,12 @@ const startConsumer = async () => {
     fromBeginning: false,
   });
 
+  const handleMessage = withRetry(HANDLERS);
+
   await consumer.run({
-    eachMessage: async ({ topic, message }) => {
-      try {
-        const payload = JSON.parse(message.value.toString());
-        const handler = HANDLERS[topic];
-        if (handler) {
-          await handler(payload);
-          kafkaMessagesProcessedTotal.inc({ topic, service: 'analytics-service' });
-        }
-      } catch (err) {
-        console.error(`[analytics] Failed to process message on ${topic}:`, err.message);
+    eachMessage: async (args) => {
+      if (await handleMessage(args)) {
+        kafkaMessagesProcessedTotal.inc({ topic: args.topic, service: 'analytics-service' });
       }
     },
   });

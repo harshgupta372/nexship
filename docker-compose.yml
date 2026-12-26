@@ -46,6 +46,7 @@ services:
       retries: 5
 
   auth-service:
+    image: ${DOCKERHUB_USER:-nexship}/nexship-auth-service:${IMAGE_TAG:-latest}
     build:
       context: ./services/auth-service
       dockerfile: Dockerfile
@@ -64,6 +65,7 @@ services:
     restart: unless-stopped
 
   analytics-service:
+    image: ${DOCKERHUB_USER:-nexship}/nexship-analytics-service:${IMAGE_TAG:-latest}
     build:
       context: ./services/analytics-service
       dockerfile: Dockerfile
@@ -84,6 +86,7 @@ services:
     restart: unless-stopped
 
   notification-service:
+    image: ${DOCKERHUB_USER:-nexship}/nexship-notification-service:${IMAGE_TAG:-latest}
     build:
       context: ./services/notification-service
       dockerfile: Dockerfile
@@ -104,6 +107,7 @@ services:
     restart: unless-stopped
 
   tracking-service:
+    image: ${DOCKERHUB_USER:-nexship}/nexship-tracking-service:${IMAGE_TAG:-latest}
     build:
       context: ./services/tracking-service
       dockerfile: Dockerfile
@@ -124,6 +128,7 @@ services:
     restart: unless-stopped
 
   order-service:
+    image: ${DOCKERHUB_USER:-nexship}/nexship-order-service:${IMAGE_TAG:-latest}
     build:
       context: ./services/order-service
       dockerfile: Dockerfile
@@ -144,6 +149,7 @@ services:
     restart: unless-stopped
 
   gateway:
+    image: ${DOCKERHUB_USER:-nexship}/nexship-gateway:${IMAGE_TAG:-latest}
     build:
       context: ./gateway
       dockerfile: Dockerfile

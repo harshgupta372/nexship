@@ -24,6 +24,15 @@ afterEach(async () => {
 
 // ─── Register ────────────────────────────────────────────────────────────────
 
+describe('public registration', () => {
+  test('cannot self-register as ADMIN', async () => {
+    const res = await request(app)
+      .post('/auth/register')
+      .send({ name: 'Eve', email: 'eve@test.com', password: 'password123', role: 'ADMIN' });
+    expect(res.status).toBe(400);
+  });
+});
+
 describe('POST /auth/register', () => {
   test('valid data → 201 with user object', async () => {
     const res = await request(app).post('/auth/register').send({
