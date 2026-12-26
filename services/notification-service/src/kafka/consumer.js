@@ -27,6 +27,8 @@ const saveLog = async (sent, entry) => {
   }
 };
 
+const alreadySent = (query) => NotificationLog.exists({ ...query, success: true });
+
 const processOrderEvent = async (topic, payload) => {
   const { orderId, customerId, status } = payload;
   const customerEmail = resolveEmail(payload);
@@ -38,6 +40,7 @@ const processOrderEvent = async (topic, payload) => {
 
   const template = getTemplate(status, orderId);
   if (!template) return;
+  if (await alreadySent({ orderId, event: topic, status })) return;
 
   let success = false;
   let error = null;
@@ -78,6 +81,7 @@ const processOrderEvent = async (topic, payload) => {
 const processUserRegistered = async (payload) => {
   const { userId, name, email, role } = payload;
   if (!email) return;
+  if (await alreadySent({ customerId: userId, event: 'user.registered' })) return;
 
   const template = {
     subject: 'Welcome to NexShip!',
@@ -154,4 +158,4 @@ const disconnectConsumer = async () => {
   await consumer.disconnect();
 };
 
-module.exports = { startConsumer, disconnectConsumer };
+module.exports = { startConsumer, disconnectConsumer, HANDLERS };

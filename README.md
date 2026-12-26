@@ -212,6 +212,9 @@ cd services/auth-service && npm test
 cd services/order-service && npm test
 ```
 
+The tracking, notification and analytics services also have tests (`npm test`).
+GitHub Actions runs every suite, then an end-to-end order through Docker Compose (`scripts/smoke.js`).
+
 Tests use `mongodb-memory-server` (real MongoDB in RAM) and mock Kafka — no Docker required.
 
 **What's tested:**

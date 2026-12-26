@@ -1,0 +1,40 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        service: [auth, order, tracking, notification, analytics]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm ci
+        working-directory: services/${{ matrix.service }}-service
+      - run: npm test
+        working-directory: services/${{ matrix.service }}-service
+
+  smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Create env files from the examples
+        run: for f in gateway/.env.example services/*/.env.example; do cp "$f" "${f%.example}"; done
+      - name: Start the stack
+        run: docker compose up -d --build --wait --wait-timeout 300 gateway tracking-service notification-service analytics-service
+      - name: Run an order end to end
+        run: node scripts/smoke.js
+      - name: Logs
+        if: failure()
+        run: docker compose logs --tail 100

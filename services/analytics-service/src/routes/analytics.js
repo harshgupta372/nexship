@@ -124,7 +124,7 @@ router.get('/orders-by-status', async (req, res) => {
 router.get('/agent-performance', async (req, res) => {
   try {
     const result = await OrderEvent.aggregate([
-      { $match: { agentId: { $ne: null }, status: { $in: ['ASSIGNED', 'DELIVERED', 'CANCELLED'] } } },
+      { $match: { event: 'order.status.updated', agentId: { $ne: null }, status: { $in: ['ASSIGNED', 'DELIVERED', 'CANCELLED'] } } },
       {
         $group: {
           _id: { agentId: '$agentId', status: '$status' },
