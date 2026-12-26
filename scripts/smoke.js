@@ -68,9 +68,9 @@ const main = async () => {
   });
 
   // SMTP credentials are placeholders here, so emails fail and must be dead-lettered.
-  await eventually('failed email reached the dead-letter topic', async () => {
-    const topics = execSync('docker compose exec -T kafka kafka-topics --bootstrap-server localhost:9092 --list').toString();
-    return topics.includes('order.created.notification.dlq');
+  await eventually('failed email was retried and dead-lettered in RabbitMQ', async () => {
+    const queues = execSync('docker compose exec -T rabbitmq rabbitmqctl -q list_queues name messages').toString();
+    return /email\.jobs\.dead\s+[1-9]/.test(queues);
   });
 };
 
