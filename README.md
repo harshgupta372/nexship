@@ -1,5 +1,7 @@
 # NexShip
 
+![CI](https://github.com/harshgupta372/nexship/actions/workflows/ci.yml/badge.svg)
+
 Production-pattern microservices platform for shipment tracking. Customers place orders, admins assign agents, agents update status — every event fans out through Kafka to tracking, notification, and analytics services automatically.
 
 Built as a portfolio project to demonstrate: microservices architecture, event-driven design, JWT auth with refresh token rotation, distributed request tracing, CI/CD pipelines, and automated testing.
@@ -8,37 +10,24 @@ Built as a portfolio project to demonstrate: microservices architecture, event-d
 
 ## Architecture
 
-```
-Client
-  │
-  ▼
-┌─────────────────────────────────────────┐
-│              API Gateway :3000           │
-│  • JWT verification                     │
-│  • Request ID stamping (UUID)           │
-│  • Injects x-user-id, x-user-role      │
-│  • Proxies to downstream services       │
-└──────┬──────┬──────┬──────┬────────────┘
-       │      │      │      │
-       ▼      ▼      ▼      ▼
-   auth   order  track  analytics  notification
-   :3001  :3002  :3003   :3005       :3004
-              │
-              │  Kafka events (async)
-              ▼
-   ┌──────────────────────────┐
-   │        Apache Kafka      │
-   │  • order.created         │
-   │  • order.status.updated  │
-   │  • order.assigned        │
-   └────┬──────────┬──────────┘
-        │          │          │
-        ▼          ▼          ▼
-   tracking   notification  analytics
-   (timeline)  (email)      (metrics)
+```mermaid
+flowchart TD
+  client[React client] --> gateway[API gateway]
+  gateway --> auth[auth]
+  gateway --> order[order]
+  gateway --> tracking[tracking]
+  gateway --> notification[notification]
+  gateway --> analytics[analytics]
+  order -- order events --> kafka[(Kafka)]
+  auth -- user events --> kafka
+  kafka --> tracking
+  kafka --> notification
+  kafka --> analytics
+  notification -- email jobs --> rabbit[(RabbitMQ)]
+  rabbit --> notification
 ```
 
-Each service has its own MongoDB database. No shared state — cross-service communication is Kafka only.
+Each service has its own MongoDB database. No shared state — services exchange events through Kafka.
 
 ---
 
