@@ -1,6 +1,7 @@
 const { Kafka } = require('kafkajs');
 const OrderEvent = require('../models/OrderEvent');
 const { kafkaMessagesProcessedTotal } = require('../metrics');
+const { withRetry } = require('./withRetry');
 
 const kafka = new Kafka({
   clientId: 'analytics-service',
@@ -11,16 +12,19 @@ const consumer = kafka.consumer({
   groupId: process.env.KAFKA_GROUP_ID || 'analytics-service-group',
 });
 
-const recordOrderEvent = async (topic, payload) => {
-  const { orderId, customerId, agentId, status, createdAt, updatedAt, requestId } = payload;
+// Upsert on the event's identity so a redelivered message is not counted twice.
+const record = (event) => OrderEvent.updateOne(event, { $setOnInsert: event }, { upsert: true });
 
-  await OrderEvent.create({
+const recordOrderEvent = async (topic, payload) => {
+  const { orderId, customerId, agentId, status, createdAt, updatedAt, assignedAt, requestId } = payload;
+
+  await record({
     orderId,
     customerId,
     agentId:    agentId || null,
     event:      topic,
     status:     status || 'CREATED',
-    occurredAt: new Date(updatedAt || createdAt || Date.now()),
+    occurredAt: new Date(updatedAt || assignedAt || createdAt || Date.now()),
   });
 
   console.log(`[analytics] x-request-id:${requestId || 'n/a'} recorded: ${topic} → order ${orderId} (${status || 'CREATED'})`);
@@ -29,7 +33,7 @@ const recordOrderEvent = async (topic, payload) => {
 const recordUserEvent = async (topic, payload) => {
   const { userId, role, registeredAt, loggedInAt } = payload;
 
-  await OrderEvent.create({
+  await record({
     orderId:    null,
     customerId: userId,
     agentId:    null,
@@ -44,7 +48,7 @@ const recordUserEvent = async (topic, payload) => {
 const recordNotificationEvent = async (topic, payload) => {
   const { orderId, userId, customerId, event, recipient, success, sentAt } = payload;
 
-  await OrderEvent.create({
+  await record({
     orderId:    orderId || null,
     customerId: customerId || userId || 'system',
     agentId:    null,
@@ -81,17 +85,12 @@ const startConsumer = async () => {
     fromBeginning: false,
   });
 
+  const handleMessage = withRetry(HANDLERS);
+
   await consumer.run({
-    eachMessage: async ({ topic, message }) => {
-      try {
-        const payload = JSON.parse(message.value.toString());
-        const handler = HANDLERS[topic];
-        if (handler) {
-          await handler(payload);
-          kafkaMessagesProcessedTotal.inc({ topic, service: 'analytics-service' });
-        }
-      } catch (err) {
-        console.error(`[analytics] Failed to process message on ${topic}:`, err.message);
+    eachMessage: async (args) => {
+      if (await handleMessage(args)) {
+        kafkaMessagesProcessedTotal.inc({ topic: args.topic, service: 'analytics-service' });
       }
     },
   });
@@ -101,4 +100,4 @@ const disconnectConsumer = async () => {
   await consumer.disconnect();
 };
 
-module.exports = { startConsumer, disconnectConsumer };
+module.exports = { startConsumer, disconnectConsumer, HANDLERS };

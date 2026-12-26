@@ -19,7 +19,7 @@ router.use(requireAdmin);
 router.get('/summary', async (req, res) => {
   try {
     const [total, delivered, cancelled] = await Promise.all([
-      OrderEvent.distinct('orderId').then(ids => ids.length),
+      OrderEvent.distinct('orderId', { orderId: { $ne: null } }).then(ids => ids.length),
       OrderEvent.distinct('orderId', { status: 'DELIVERED' }).then(ids => ids.length),
       OrderEvent.distinct('orderId', { status: 'CANCELLED' }).then(ids => ids.length),
     ]);
@@ -102,6 +102,8 @@ router.get('/orders-by-status', async (req, res) => {
   try {
     // Get the latest status event per order, then group by that status
     const result = await OrderEvent.aggregate([
+      // Skip user and notification events, whose status is not an order status
+      { $match: { event: { $in: ['order.created', 'order.status.updated', 'order.assigned'] } } },
       { $sort: { orderId: 1, occurredAt: -1 } },
       { $group: { _id: '$orderId', latestStatus: { $first: '$status' } } },
       { $group: { _id: '$latestStatus', count: { $sum: 1 } } },
@@ -122,7 +124,7 @@ router.get('/orders-by-status', async (req, res) => {
 router.get('/agent-performance', async (req, res) => {
   try {
     const result = await OrderEvent.aggregate([
-      { $match: { agentId: { $ne: null }, status: { $in: ['ASSIGNED', 'DELIVERED', 'CANCELLED'] } } },
+      { $match: { event: 'order.status.updated', agentId: { $ne: null }, status: { $in: ['ASSIGNED', 'DELIVERED', 'CANCELLED'] } } },
       {
         $group: {
           _id: { agentId: '$agentId', status: '$status' },

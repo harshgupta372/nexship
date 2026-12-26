@@ -16,12 +16,11 @@ pipeline {
 
     // ── 1. TEST ───────────────────────────────────────────────────────────────
     // Run tests BEFORE building images — fail fast, don't waste build time.
-    // Only auth-service and order-service have Jest suites right now.
-    // Add a service here when its tests are written.
+    // Every service with a Jest suite is listed here.
     stage('Test') {
       steps {
         script {
-          def tested = ['auth-service', 'order-service']
+          def tested = ['auth-service', 'order-service', 'tracking-service', 'notification-service', 'analytics-service']
           tested.each { svc ->
             dir("services/${svc}") {
               sh 'npm ci'
@@ -72,7 +71,7 @@ pipeline {
         sh """
           ssh -i ${SSH_KEY} -o StrictHostKeyChecking=no ubuntu@${DEPLOY_HOST} '
             cd ~/nexship &&
-            export IMAGE_TAG=${IMAGE_TAG} &&
+            export DOCKERHUB_USER=${DOCKERHUB_USER} IMAGE_TAG=${IMAGE_TAG} &&
             docker-compose pull &&
             docker-compose up -d --remove-orphans
           '

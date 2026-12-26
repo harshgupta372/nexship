@@ -125,6 +125,14 @@ Protected routes require `Authorization: Bearer <accessToken>`.
 
 **Roles:** `CUSTOMER` · `AGENT` · `ADMIN`
 
+Public registration allows only `CUSTOMER` and `AGENT`. Create an admin with:
+
+```bash
+export ADMIN_EMAIL=you@example.com
+read -s ADMIN_PASSWORD && export ADMIN_PASSWORD
+docker compose exec -e ADMIN_EMAIL -e ADMIN_PASSWORD auth-service node scripts/create-admin.js
+```
+
 ### Orders
 
 | Method | Route | Auth | Description |
@@ -203,6 +211,9 @@ cd services/auth-service && npm test
 # Order service — 24 tests
 cd services/order-service && npm test
 ```
+
+The tracking, notification and analytics services also have tests (`npm test`).
+GitHub Actions runs every suite, then an end-to-end order through Docker Compose (`scripts/smoke.js`).
 
 Tests use `mongodb-memory-server` (real MongoDB in RAM) and mock Kafka — no Docker required.
 

@@ -4,7 +4,7 @@ const mongoose = require('mongoose');
 // Aggregations are computed on-the-fly from this collection.
 const orderEventSchema = new mongoose.Schema(
   {
-    orderId:    { type: String, required: true, index: true },
+    orderId:    { type: String, default: null, index: true }, // null for user events
     customerId: { type: String, required: true },
     agentId:    { type: String, default: null },
     event:      { type: String, required: true }, // topic name

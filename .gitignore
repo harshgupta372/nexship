@@ -6,3 +6,10 @@ coverage/
 .DS_Store
 *.pem
 *.key
+
+# local AI tool files
+memory/
+.claude/
+.refact/
+.agents/
+skills-lock.json

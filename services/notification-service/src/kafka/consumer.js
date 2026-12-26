@@ -4,6 +4,7 @@ const { getTemplate } = require('../mailer/templates');
 const NotificationLog = require('../models/NotificationLog');
 const { publishEvent } = require('./producer');
 const { kafkaMessagesProcessedTotal } = require('../metrics');
+const { withRetry } = require('./withRetry');
 
 const kafka = new Kafka({
   clientId: 'notification-service',
@@ -16,6 +17,18 @@ const consumer = kafka.consumer({
 
 const resolveEmail = (payload) => payload.customerEmail || payload.email || null;
 
+// After a successful send, a logging failure must not trigger a retry (duplicate email).
+const saveLog = async (sent, entry) => {
+  try {
+    await NotificationLog.create(entry);
+  } catch (err) {
+    console.error('[notification] Could not save log:', err.message);
+    if (!sent) throw err;
+  }
+};
+
+const alreadySent = (query) => NotificationLog.exists({ ...query, success: true });
+
 const processOrderEvent = async (topic, payload) => {
   const { orderId, customerId, status } = payload;
   const customerEmail = resolveEmail(payload);
@@ -27,6 +40,7 @@ const processOrderEvent = async (topic, payload) => {
 
   const template = getTemplate(status, orderId);
   if (!template) return;
+  if (await alreadySent({ orderId, event: topic, status })) return;
 
   let success = false;
   let error = null;
@@ -40,7 +54,7 @@ const processOrderEvent = async (topic, payload) => {
     console.error(`[notification] Failed to send email for order ${orderId}:`, err.message);
   }
 
-  await NotificationLog.create({
+  await saveLog(success, {
     orderId,
     customerId,
     event: topic,
@@ -60,11 +74,14 @@ const processOrderEvent = async (topic, payload) => {
     success,
     sentAt: new Date().toISOString(),
   }).catch(err => console.error('[notification] Kafka publish failed:', err.message));
+
+  if (!success) throw new Error(`Email failed: ${error}`);
 };
 
 const processUserRegistered = async (payload) => {
   const { userId, name, email, role } = payload;
   if (!email) return;
+  if (await alreadySent({ customerId: userId, event: 'user.registered' })) return;
 
   const template = {
     subject: 'Welcome to NexShip!',
@@ -89,7 +106,7 @@ const processUserRegistered = async (payload) => {
     console.error(`[notification] Failed to send welcome email to ${email}:`, err.message);
   }
 
-  await NotificationLog.create({
+  await saveLog(success, {
     orderId: null,
     customerId: userId,
     event: 'user.registered',
@@ -107,6 +124,8 @@ const processUserRegistered = async (payload) => {
     success,
     sentAt: new Date().toISOString(),
   }).catch(err => console.error('[notification] Kafka publish failed:', err.message));
+
+  if (!success) throw new Error(`Email failed: ${error}`);
 };
 
 const HANDLERS = {
@@ -124,17 +143,12 @@ const startConsumer = async () => {
     fromBeginning: false,
   });
 
+  const handleMessage = withRetry(HANDLERS);
+
   await consumer.run({
-    eachMessage: async ({ topic, message }) => {
-      try {
-        const payload = JSON.parse(message.value.toString());
-        const handler = HANDLERS[topic];
-        if (handler) {
-          await handler(payload);
-          kafkaMessagesProcessedTotal.inc({ topic, service: 'notification-service' });
-        }
-      } catch (err) {
-        console.error(`[notification] Failed to process message on ${topic}:`, err.message);
+    eachMessage: async (args) => {
+      if (await handleMessage(args)) {
+        kafkaMessagesProcessedTotal.inc({ topic: args.topic, service: 'notification-service' });
       }
     },
   });
@@ -144,4 +158,4 @@ const disconnectConsumer = async () => {
   await consumer.disconnect();
 };
 
-module.exports = { startConsumer, disconnectConsumer };
+module.exports = { startConsumer, disconnectConsumer, HANDLERS };
