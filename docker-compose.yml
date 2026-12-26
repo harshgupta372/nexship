@@ -45,6 +45,23 @@ services:
       timeout: 5s
       retries: 5
 
+  rabbitmq:
+    image: rabbitmq:3.13-management-alpine
+    environment:
+      RABBITMQ_DEFAULT_USER: nexship
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-nexship-local}
+    ports:
+      - "127.0.0.1:15672:15672"
+    hostname: rabbitmq
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "check_port_connectivity"]
+      interval: 10s
+      timeout: 10s
+      retries: 10
+    restart: unless-stopped
+
   auth-service:
     image: ${DOCKERHUB_USER:-nexship}/nexship-auth-service:${IMAGE_TAG:-latest}
     build:
@@ -94,7 +111,11 @@ services:
       - "127.0.0.1:3004:3004"
     env_file:
       - ./services/notification-service/.env
+    environment:
+      RABBITMQ_URL: amqp://nexship:${RABBITMQ_PASSWORD:-nexship-local}@rabbitmq:5672
     depends_on:
+      rabbitmq:
+        condition: service_healthy
       mongodb:
         condition: service_healthy
       kafka:
@@ -210,3 +231,4 @@ services:
 volumes:
   mongo-data:
   grafana-data:
+  rabbitmq-data:

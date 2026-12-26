@@ -51,6 +51,7 @@ Each service has its own MongoDB database. No shared state — cross-service com
 | Validation | express-validator |
 | Database | MongoDB + Mongoose |
 | Messaging | Apache Kafka (KafkaJS) |
+| Job queue | RabbitMQ (amqplib) |
 | Email | Nodemailer (Gmail SMTP) |
 | Testing | Jest + Supertest + mongodb-memory-server |
 | Containerization | Docker + Docker Compose |
@@ -239,6 +240,9 @@ Jenkins credentials store holds DockerHub login and SSH deploy key — no secret
 ---
 
 ## Key Design Decisions
+
+**Why RabbitMQ for email when Kafka is already there?**
+Kafka carries events that several services read independently. Sending an email is a task for one worker, needing per-message acknowledgement and delayed retry. The notification service turns events into jobs on `email.jobs`; failures wait in `email.jobs.retry` and land in `email.jobs.dead` after three attempts. Delivery is at-least-once: a crash between sending and logging can repeat an email.
 
 **Why Kafka instead of direct HTTP between services?**
 If order-service called tracking-service directly, they'd be coupled — tracking down = status update fails. With Kafka, order-service publishes and forgets. Consumers process independently at their own pace.

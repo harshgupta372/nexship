@@ -4,6 +4,7 @@ const mongoose = require('mongoose');
 const { startConsumer } = require('./src/kafka/consumer');
 const { connectProducer } = require('./src/kafka/producer');
 const { register } = require('./src/metrics');
+const { startEmailQueue } = require('./src/email/queue');
 const notificationRoutes = require('./src/routes/notifications');
 
 const app = express();
@@ -32,6 +33,7 @@ const start = async () => {
     console.log('[notification-service] Connected to MongoDB');
 
     await connectProducer();
+    if (process.env.RABBITMQ_URL) await startEmailQueue(process.env.RABBITMQ_URL);
     await startConsumer();
 
     app.listen(PORT, () =>
