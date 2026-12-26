@@ -23,6 +23,7 @@ const trackingSchema = new mongoose.Schema(
       required: true,
       index: true,
     },
+    agentId: { type: String, default: null },
     currentStatus: {
       type: String,
       default: 'CREATED',

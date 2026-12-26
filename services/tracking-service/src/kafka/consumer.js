@@ -36,7 +36,7 @@ const handleOrderCreated = async (payload) => {
 };
 
 const handleStatusUpdated = async (payload) => {
-  const { orderId, status, note, updatedBy, updatedAt, requestId } = payload;
+  const { orderId, agentId, status, note, updatedBy, updatedAt, requestId } = payload;
 
   // order.created is a separate topic and may not have been processed yet:
   // throw so the message is retried instead of being silently dropped.
@@ -45,7 +45,7 @@ const handleStatusUpdated = async (payload) => {
   await appendEntry(
     orderId,
     { status, note: note || '', updatedBy, occurredAt: new Date(updatedAt) },
-    { currentStatus: status }
+    { currentStatus: status, ...(agentId && { agentId }) }
   );
 
   console.log(`[tracking] x-request-id:${requestId || 'n/a'} order ${orderId} → ${status}`);

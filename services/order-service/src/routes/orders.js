@@ -116,8 +116,11 @@ router.get('/:id', async (req, res) => {
     const order = await Order.findById(req.params.id);
     if (!order) return res.status(404).json({ message: 'Order not found' });
 
-    // Customers can only view their own orders
-    if (userRole === 'CUSTOMER' && order.customerId !== userId) {
+    const allowed =
+      userRole === 'ADMIN' ||
+      (userRole === 'CUSTOMER' && order.customerId === userId) ||
+      (userRole === 'AGENT' && order.agentId === userId);
+    if (!allowed) {
       return res.status(403).json({ message: 'Access denied' });
     }
 

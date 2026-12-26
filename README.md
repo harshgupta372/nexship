@@ -154,7 +154,7 @@ CREATED → ASSIGNED → PICKED_UP → IN_TRANSIT → OUT_FOR_DELIVERY → DELIV
 
 | Method | Route | Auth | Description |
 |--------|-------|------|-------------|
-| GET | `/tracking/:orderId` | All | Full status timeline for an order |
+| GET | `/tracking/:orderId` | Owner / assigned AGENT / ADMIN | Full status timeline for an order |
 
 ### Analytics
 
