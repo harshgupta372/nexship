@@ -5,8 +5,7 @@ const router = express.Router();
 
 // ─── GET /tracking/:orderId ───────────────────────────────────────────────────
 // Returns full timeline for an order.
-// Customer can only view their own order's timeline.
-// Agent and Admin can view any.
+// Admins see any order, customers their own, agents those assigned to them.
 
 router.get('/:orderId', async (req, res) => {
   const userId   = req.headers['x-user-id'];
@@ -16,7 +15,11 @@ router.get('/:orderId', async (req, res) => {
     const record = await Tracking.findOne({ orderId: req.params.orderId });
     if (!record) return res.status(404).json({ message: 'Tracking record not found' });
 
-    if (userRole === 'CUSTOMER' && record.customerId !== userId) {
+    const allowed =
+      userRole === 'ADMIN' ||
+      (userRole === 'CUSTOMER' && record.customerId === userId) ||
+      (userRole === 'AGENT' && record.agentId === userId);
+    if (!allowed) {
       return res.status(403).json({ message: 'Access denied' });
     }
 

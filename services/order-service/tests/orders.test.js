@@ -115,6 +115,14 @@ describe('GET /orders', () => {
 
 // ─── Get Single Order ────────────────────────────────────────────────────────
 
+describe('agent access', () => {
+  test('an agent cannot read an order that is not assigned to them', async () => {
+    const created = await request(app).post('/orders').set(CUSTOMER).send(VALID_ORDER);
+    const res = await request(app).get(`/orders/${created.body.order._id}`).set(AGENT);
+    expect(res.status).toBe(403);
+  });
+});
+
 describe('GET /orders/:id', () => {
   let orderId;
 

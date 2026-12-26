@@ -1,6 +1,9 @@
 const mongoose = require('mongoose');
 const { MongoMemoryServer } = require('mongodb-memory-server');
 const Tracking = require('../src/models/Tracking');
+const express = require('express');
+const request = require('supertest');
+const routes = require('../src/routes/tracking');
 const { HANDLERS } = require('../src/kafka/consumer');
 
 let mongod;
@@ -32,4 +35,18 @@ test('redelivered events do not duplicate the timeline', async () => {
 
 test('a status update for an unknown order fails so it is retried', async () => {
   await expect(HANDLERS['order.status.updated'](picked)).rejects.toThrow('No tracking record');
+});
+
+test('only the owner, the assigned agent and admins can read tracking', async () => {
+  await HANDLERS['order.created'](created);
+  await HANDLERS['order.status.updated']({ ...picked, agentId: 'a1' });
+  const app = express().use('/tracking', routes);
+  const status = async (role, id) =>
+    (await request(app).get('/tracking/o1').set({ 'x-user-role': role, 'x-user-id': id })).status;
+
+  expect(await status('CUSTOMER', 'c1')).toBe(200);
+  expect(await status('AGENT', 'a1')).toBe(200);
+  expect(await status('ADMIN', 'x')).toBe(200);
+  expect(await status('CUSTOMER', 'c2')).toBe(403);
+  expect(await status('AGENT', 'a2')).toBe(403);
 });

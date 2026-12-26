@@ -4,6 +4,7 @@ const mongoose = require('mongoose');
 const { startConsumer } = require('./src/kafka/consumer');
 const { connectProducer } = require('./src/kafka/producer');
 const { register } = require('./src/metrics');
+const notificationRoutes = require('./src/routes/notifications');
 
 const app = express();
 const PORT = process.env.PORT || 3004;
@@ -16,17 +17,7 @@ app.get('/metrics', async (req, res) => {
   res.end(await register.metrics());
 });
 
-// Expose notification logs so admin can audit what was sent
-app.get('/notifications/:orderId', async (req, res) => {
-  try {
-    const NotificationLog = require('./src/models/NotificationLog');
-    const logs = await NotificationLog.find({ orderId: req.params.orderId }).sort({ sentAt: -1 });
-    return res.json({ logs });
-  } catch (err) {
-    console.error('[GET /notifications/:orderId]', err.message);
-    return res.status(500).json({ message: 'Internal server error' });
-  }
-});
+app.use('/notifications', notificationRoutes);
 
 app.use((req, res) => res.status(404).json({ message: 'Route not found' }));
 
